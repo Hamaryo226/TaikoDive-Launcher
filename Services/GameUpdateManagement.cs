@@ -11,10 +11,14 @@ public sealed partial class GameUpdateService
 
     public async Task<UpdatePreview> PreviewAsync(CancellationToken token = default)
     {
+        _deadline.EnsureActive();
+        using var limit = _deadline.Limit(token);
+        token = limit?.Token ?? token;
         await _operationLock.WaitAsync(token).ConfigureAwait(false);
         string directory = Path.Combine(GetUpdatesRoot(), "staging", Guid.NewGuid().ToString("N"));
         try
         {
+            _deadline.EnsureActive();
             var installation = _installationProvider() ?? throw new InvalidOperationException("ゲーム本体が見つかりません。");
             var update = AvailableUpdate ?? LatestUpdate ?? await FetchManifestAsync(token).ConfigureAwait(false);
             ValidateCompatibility(update);

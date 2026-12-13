@@ -33,7 +33,7 @@ public partial class App : Application
         MainWindow.Activate();
         _ = LauncherUpdateService.CleanupStagedUpdatesAsync();
 
-        if (!string.Equals(
+        if (!UpdateDeadline.Default.HasEnded && !string.Equals(
                 Environment.GetEnvironmentVariable("TAIKODIVE_LAUNCHER_DISABLE_UPDATE_CHECK"),
                 "1",
                 StringComparison.Ordinal))

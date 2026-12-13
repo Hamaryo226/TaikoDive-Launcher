@@ -55,6 +55,11 @@
                 <NavigationViewItem.Icon>
                     <SymbolIcon Symbol="Setting" />
                 </NavigationViewItem.Icon>
+                <NavigationViewItem.InfoBadge>
+                    <InfoBadge x:Name="LauncherUpdateBadge"
+                               Style="{StaticResource AttentionDotInfoBadgeStyle}"
+                               Visibility="Collapsed" />
+                </NavigationViewItem.InfoBadge>
             </NavigationViewItem>
         </NavigationView.FooterMenuItems>
 
@@ -77,15 +82,11 @@
                     Title="ゲーム本体が見つかりません"
                     Message="TaikoDive.Launcher.exe を TaikoDive.exe と同じフォルダーに配置してください。" />
                 <InfoBar
-                    x:Name="UpdateBanner"
+                    x:Name="UpdateNotice"
                     IsClosable="True"
                     IsOpen="False"
-                    Severity="Informational"
-                    Title="ランチャーのアップデート">
-                    <InfoBar.ActionButton>
-                        <Button Click="OpenUpdateSettingsButton_Click" Content="設定を開く" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
+                    Severity="Warning"
+                    Message="ランチャー、TaikoDive本体、アセットのアップデート機能は、2026年12月31日までご利用いただけます。" />
             </StackPanel>
             <Frame
                 x:Name="ContentFrame"

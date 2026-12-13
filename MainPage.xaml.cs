@@ -1,8 +1,10 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using TaikoDiveLauncher.Models;
 using TaikoDiveLauncher.Pages;
+using TaikoDiveLauncher.Services;
 
 namespace TaikoDiveLauncher;
 
@@ -11,6 +13,7 @@ public sealed partial class MainPage : Page
     private static readonly string[] NavigationOrder =
         ["home", "profiles", "songs", "play-activity", "input-settings", "settings", "launcher-settings"];
 
+    private readonly DispatcherTimer _deadlineTimer = new();
     private NavigationViewItem? _currentNavigationItem;
     private bool _suppressSelectionChanged;
     private string _currentTag = "home";
@@ -21,6 +24,8 @@ public sealed partial class MainPage : Page
     public MainPage()
     {
         InitializeComponent();
+        UpdateNotice.IsOpen = !UpdateDeadline.Default.HasEnded;
+        _deadlineTimer.Tick += (_, _) => RefreshUpdateDeadline();
         Loaded += MainPage_Loaded;
         Unloaded += MainPage_Unloaded;
     }
@@ -38,7 +43,24 @@ public sealed partial class MainPage : Page
         _currentNavigationItem = HomeItem;
         Navigate("home");
         InstallationBanner.IsOpen = ((App)Application.Current).Context.Installation is null;
-        UpdateUpdateBanner();
+        RefreshLauncherBadge();
+        RefreshUpdateDeadline();
+    }
+
+    private void RefreshUpdateDeadline()
+    {
+        _deadlineTimer.Stop();
+        TimeSpan remaining = UpdateDeadline.Default.Remaining;
+        if (remaining > TimeSpan.Zero)
+        {
+            _deadlineTimer.Interval = remaining > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : remaining;
+            _deadlineTimer.Start();
+            return;
+        }
+
+        UpdateNotice.IsOpen = false;
+        RefreshLauncherBadge();
+        if (ContentFrame.Content is LauncherSettingsPage settings) settings.RefreshUpdateAvailability();
     }
 
     private void MainPage_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -52,6 +74,7 @@ public sealed partial class MainPage : Page
     {
         ((App)Application.Current).Context.PreferencesStateChanged -= PreferencesStateChanged;
         ((App)Application.Current).Context.Updates.StateChanged -= Updates_StateChanged;
+        _deadlineTimer.Stop();
         if (ReferenceEquals(Current, this))
         {
             Current = null;
@@ -176,17 +199,14 @@ public sealed partial class MainPage : Page
 
     private void Updates_StateChanged(object? sender, EventArgs e)
     {
-        DispatcherQueue.TryEnqueue(UpdateUpdateBanner);
+        DispatcherQueue.TryEnqueue(RefreshLauncherBadge);
     }
 
-    private void UpdateUpdateBanner()
+    private void RefreshLauncherBadge()
     {
-        Services.LauncherUpdateService updates = ((App)Application.Current).Context.Updates;
-        UpdateBanner.Message = updates.StatusMessage;
-        UpdateBanner.IsOpen = updates.State is
-            LauncherUpdateState.Available or
-            LauncherUpdateState.Downloading or
-            LauncherUpdateState.StartingInstaller;
+        bool available = ((App)Application.Current).Context.Updates.AvailableUpdate is not null;
+        LauncherUpdateBadge.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetItemStatus(LauncherSettingsItem, available ? "ランチャーの更新あり" : string.Empty);
     }
 
     private void OpenUpdateSettingsButton_Click(object sender, RoutedEventArgs e)

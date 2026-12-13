@@ -18,7 +18,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TitleBar x:Name="AppTitleBar" Title="TaikoDive Launcher" Subtitle="native launcher">
+        <TitleBar x:Name="AppTitleBar" Title="TaikoDive Launcher">
             <TitleBar.IconSource>
                 <FontIconSource FontFamily="Segoe UI Symbol" Glyph="◉" />
             </TitleBar.IconSource>

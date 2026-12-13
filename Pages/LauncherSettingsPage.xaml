@@ -11,11 +11,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Spacing="6">
-            <TextBlock Text="ランチャー設定" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock Text="表示、起動後の動作、アップデートを管理します。" Style="{StaticResource PageSubtitleStyle}" />
-            <TextBlock x:Name="LauncherPreferenceSummaryText" Style="{StaticResource PageSubtitleStyle}" TextWrapping="Wrap" />
-        </StackPanel>
+        <TextBlock Text="ランチャー設定" Style="{StaticResource PageTitleStyle}" />
 
         <InfoBar x:Name="StatusBar" Grid.Row="1" IsClosable="True" IsOpen="False" />
 
@@ -25,7 +21,7 @@
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="24">
-                <StackPanel Spacing="8">
+                <StackPanel x:Name="PreferenceRecoveryPanel" Spacing="8" Visibility="Collapsed">
                     <InfoBar x:Name="PreferencesProtectionBar" IsClosable="False" Severity="Warning" />
                     <TextBlock x:Name="PreferencesHelpText" Style="{StaticResource PageSubtitleStyle}" />
 
@@ -43,18 +39,12 @@
                     </Grid.RowDefinitions>
                     <Border Style="{StaticResource QuietSurfaceStyle}">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="テーマ" Style="{StaticResource SectionTitleStyle}" />
-                            <TextBlock Text="画面全体の色を切り替えます。" Style="{StaticResource PageSubtitleStyle}" />
-                        <Button
-                            x:Name="ThemeToggleButton"
-                            HorizontalAlignment="Left"
-                            Click="ThemeToggleButton_Click"
-                            ToolTipService.ToolTip="テーマを切り替え">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon x:Name="ThemeIcon" FontSize="18" />
-                                <TextBlock Text="テーマを切り替え" />
-                            </StackPanel>
-                        </Button>
+                            <Button x:Name="ThemeToggleButton" Click="ThemeToggleButton_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon x:Name="ThemeIcon" FontSize="18" />
+                                    <TextBlock x:Name="ThemeButtonLabel" />
+                                </StackPanel>
+                            </Button>
                             <ComboBox
                                 x:Name="BannerStyleBox"
                                 Header="ホームバナー"
@@ -83,19 +73,12 @@
                             x:Name="CloseAfterLaunchSwitch"
                             Header="TaikoDive起動後にランチャーを終了"
                             Toggled="CloseAfterLaunchSwitch_Toggled" />
-                        <TextBlock
-                            Text="有効にすると、ゲーム中にランチャーが常駐しません。"
-                            Style="{StaticResource PageSubtitleStyle}" />
                     </StackPanel>
                 </Border>
                 </Grid>
 
-                <StackPanel Spacing="4">
-                    <TextBlock Text="アップデート" Style="{StaticResource SectionTitleStyle}" />
-                    <TextBlock Text="ランチャー、ゲーム、素材を個別に確認・更新できます。" Style="{StaticResource PageSubtitleStyle}" />
-                </StackPanel>
-
-                <StackPanel Spacing="16">
+                <StackPanel x:Name="UpdateSection" Spacing="16">
+                <TextBlock Text="アップデート" Style="{StaticResource SectionTitleStyle}" />
 
                 <Border Style="{StaticResource QuietSurfaceStyle}">
                     <StackPanel Spacing="12">
@@ -402,112 +385,6 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-
-                <Border Style="{StaticResource QuietSurfaceStyle}">
-                    <StackPanel Spacing="12">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Style="{StaticResource UpdateCardIconStyle}">
-                                <SymbolIcon Symbol="Repair" />
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="ファイルの整合性" Style="{StaticResource SectionTitleStyle}" />
-                                <TextBlock
-                                    Text="配信中のゲーム本体とAssetがそろっているか、3Dモデルの参照先が正しいかを確認します。"
-                                    Style="{StaticResource PageSubtitleStyle}"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Grid>
-                        <Grid MinHeight="24" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ProgressRing
-                                x:Name="IntegrityProgressRing"
-                                Width="20"
-                                Height="20"
-                                IsActive="False"
-                                Visibility="Collapsed" />
-                            <SymbolIcon
-                                x:Name="IntegrityStatusIcon"
-                                Width="20"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Symbol="Help" />
-                            <TextBlock
-                                x:Name="IntegrityStatusText"
-                                Grid.Column="1"
-                                VerticalAlignment="Center"
-                                Text="まだチェックしていません。"
-                                TextWrapping="Wrap" />
-                        </Grid>
-                        <Grid x:Name="IntegrityProgressPanel" ColumnSpacing="12" Visibility="Collapsed">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ProgressBar
-                                x:Name="IntegrityProgressBar"
-                                Height="4"
-                                Minimum="0"
-                                Maximum="100"
-                                VerticalAlignment="Center" />
-                            <TextBlock
-                                x:Name="IntegrityProgressText"
-                                Grid.Column="1"
-                                MinWidth="36"
-                                HorizontalAlignment="Right"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextAlignment="Right" />
-                        </Grid>
-                        <Expander
-                            x:Name="IntegrityDetailsExpander"
-                            Header="詳細"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch"
-                            Visibility="Collapsed">
-                            <ScrollViewer MaxHeight="240">
-                                <TextBlock
-                                    x:Name="IntegrityDetailsText"
-                                    IsTextSelectionEnabled="True"
-                                    TextWrapping="Wrap" />
-                            </ScrollViewer>
-                        </Expander>
-                        <Grid ColumnSpacing="8" RowSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition x:Name="IntegrityActionSecondColumn" Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Button
-                                x:Name="CheckIntegrityButton"
-                                Click="CheckIntegrityButton_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <SymbolIcon Symbol="Zoom" />
-                                    <TextBlock Text="ファイルをチェック" />
-                                </StackPanel>
-                            </Button>
-                            <Button
-                                x:Name="RepairIntegrityButton"
-                                Grid.Column="1"
-                                HorizontalAlignment="Right"
-                                Click="RepairIntegrityButton_Click"
-                                IsEnabled="False"
-                                Style="{StaticResource AccentButtonStyle}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <SymbolIcon Symbol="Repair" />
-                                    <TextBlock Text="修復" />
-                                </StackPanel>
-                            </Button>
-                        </Grid>
-                    </StackPanel>
-                </Border>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -543,9 +420,6 @@
                         <Setter Target="InstallGameUpdateButton.(Grid.Row)" Value="1" />
                         <Setter Target="InstallAssetUpdateButton.(Grid.Column)" Value="0" />
                         <Setter Target="InstallAssetUpdateButton.(Grid.Row)" Value="1" />
-                        <Setter Target="IntegrityActionSecondColumn.Width" Value="0" />
-                        <Setter Target="RepairIntegrityButton.(Grid.Column)" Value="0" />
-                        <Setter Target="RepairIntegrityButton.(Grid.Row)" Value="1" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>

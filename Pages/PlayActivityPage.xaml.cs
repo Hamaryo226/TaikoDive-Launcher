@@ -33,6 +33,7 @@ public sealed partial class PlayActivityPage : Page
     public PlayActivityPage()
     {
         InitializeComponent();
+        UpdateModeLabels();
         PlayerPicker.ItemsSource = new[] { new PlayerOption(null, "全プレイヤー") };
         PlayerPicker.SelectedIndex = 0;
         Loaded += async (_, _) => { _refresh.Start(); await RefreshHistoryAsync(); };
@@ -98,6 +99,25 @@ public sealed partial class PlayActivityPage : Page
     private void PageRoot_SizeChanged(object sender, SizeChangedEventArgs e) =>
         PageRoot.Padding = (Thickness)Application.Current.Resources[e.NewSize.Width < 820 ? "PageNarrowPadding" : "PageWidePadding"];
 
+    private void Mode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (TotalLabel is null) return;
+        if (ModePicker.SelectedIndex < 0 && e.RemovedItems.Count > 0)
+        {
+            ModePicker.SelectedItem = e.RemovedItems[0];
+            return;
+        }
+        UpdateModeLabels();
+        if (_ready) Render();
+    }
+
+    private void UpdateModeLabels()
+    {
+        DailyLabel.Opacity = Mode == 0 ? 1 : 0.55;
+        WeeklyLabel.Opacity = Mode == 1 ? 1 : 0.55;
+        TotalLabel.Opacity = Mode == 2 ? 1 : 0.55;
+    }
+
     private void Filter_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_ready) Render();
@@ -148,7 +168,7 @@ public sealed partial class PlayActivityPage : Page
                 button.Content = stack;
             }
             string text = $"{PeriodLabel(period, mode)}\n{(mode == 2 ? "累計 " : "")}{value:N0}回";
-            ToolTipService.SetToolTip(button, text);
+            ToolTipService.SetToolTip(button, $"{PeriodLabel(period, mode)}　{value:N0}曲");
             AutomationProperties.SetName(button, text.Replace('\n', '、'));
             AutomationProperties.SetAutomationId(button, $"PlayCell-{mode}-{period.Start:yyyy-MM-dd}");
             Cell cell = new(button, period, column, row);

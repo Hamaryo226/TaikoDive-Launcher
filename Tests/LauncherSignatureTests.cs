@@ -14,6 +14,22 @@ public sealed class LauncherSignatureTests
     private static readonly byte[] Payload = Encoding.UTF8.GetBytes("harmless synthetic launcher bytes; never executed");
 
     [TestMethod]
+    public async Task PreviouslyVerifiedLauncherCannotInstallAfterDeadline()
+    {
+        using RSA publisher = RSA.Create(3072);
+        byte[] bytes = Manifest(Payload);
+        using Responses handler = new(bytes, Sign(publisher, bytes), Payload);
+        using HttpClient client = new(handler);
+        var now = UpdateDeadline.End.AddHours(-1);
+        var service = Service(client, PublicKey(publisher), deadline: new UpdateDeadline(() => now));
+        await service.CheckAsync();
+        Assert.IsNotNull(service.AvailableUpdate);
+        now = UpdateDeadline.End;
+        Assert.IsNull(service.AvailableUpdate);
+        Assert.AreEqual(UpdateDeadline.EndedMessage, (await service.DownloadAndStartInstallerAsync()).Message);
+    }
+
+    [TestMethod]
     public async Task ValidSignaturePreservesUpdateAndDownloadBehavior()
     {
         using RSA publisher = RSA.Create(3072);
@@ -295,9 +311,10 @@ public sealed class LauncherSignatureTests
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    private static LauncherUpdateService Service(HttpClient client, string key, Func<string?>? path = null) => new(
+    private static LauncherUpdateService Service(HttpClient client, string key, Func<string?>? path = null, UpdateDeadline? deadline = null) => new(
         client, new string('a', 40), new Uri("https://example.test/launcher/update-manifest.json"),
-        new Uri("https://example.test/launcher/TaikoDive.Launcher.exe"), path ?? (() => null), publisherPublicKey: key);
+        new Uri("https://example.test/launcher/TaikoDive.Launcher.exe"), path ?? (() => null), publisherPublicKey: key,
+        deadline: deadline ?? new UpdateDeadline(() => UpdateDeadline.End.AddDays(-1)));
 
     private static byte[] Manifest(byte[] payload, string? revision = null) => JsonSerializer.SerializeToUtf8Bytes(new
     {

@@ -75,12 +75,7 @@ public sealed partial class HomePage : Page
 
     private void ApplyBannerStyle()
     {
-        string name = AppInstance.Context.Preferences.HomeBannerStyle switch
-        {
-            "Violet" => "HeroGradientViolet",
-            "Sunset" => "HeroGradientSunset",
-            _ => "HeroGradient",
-        };
+        string name = HomeBanner.Resolve(AppInstance.Context.Preferences.HomeBannerStyle).AssetName;
         ((ImageBrush)HeroBaseBorder.Background).ImageSource =
             new BitmapImage(new Uri($"ms-appx:///Assets/{name}A.jpg"));
         ((ImageBrush)HeroGradientOverlay.Background).ImageSource =

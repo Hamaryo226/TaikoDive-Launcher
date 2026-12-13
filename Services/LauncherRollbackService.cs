@@ -9,6 +9,13 @@ public sealed partial class LauncherUpdateService
 {
     private static string RollbackRoot => Path.Combine(LauncherMaintenance.UpdatesRoot, "launcher-backups");
 
+    private static bool IsRollbackExecutable(string path)
+    {
+        var directory = new FileInfo(path).Directory;
+        return directory is not null && Guid.TryParseExact(directory.Name, "N", out _)
+            && string.Equals(directory.Parent?.FullName, RollbackRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SaveRollbackBackupAsync(string target, LauncherUpdateManifest manifest, CancellationToken token)
     {
         var entry = new LauncherRollbackEntry { TargetPath = Path.GetFullPath(target), PreviousVersion = CurrentVersionText,

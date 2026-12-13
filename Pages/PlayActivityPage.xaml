@@ -31,12 +31,30 @@
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="プレイ回数" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
-                            <RadioButtons x:Name="ModePicker" Grid.Column="1" MaxColumns="3" SelectedIndex="0"
-                                          AutomationProperties.Name="集計方法" SelectionChanged="Filter_Changed">
-                                <RadioButton Content="日別" MinWidth="63" />
-                                <RadioButton Content="週別" MinWidth="63" />
-                                <RadioButton Content="累計" MinWidth="63" />
-                            </RadioButtons>
+                            <ListBox x:Name="ModePicker" Grid.Column="1" SelectedIndex="0" SelectionMode="Single"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     AutomationProperties.Name="集計方法" SelectionChanged="Mode_Changed">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Grid Background="Transparent" MinWidth="52" MinHeight="36">
+                                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBoxItem AutomationProperties.Name="日別"><TextBlock x:Name="DailyLabel" Text="日別" /></ListBoxItem>
+                                <ListBoxItem AutomationProperties.Name="週別"><TextBlock x:Name="WeeklyLabel" Text="週別" /></ListBoxItem>
+                                <ListBoxItem AutomationProperties.Name="累計"><TextBlock x:Name="TotalLabel" Text="累計" /></ListBoxItem>
+                            </ListBox>
                         </Grid>
                         <ScrollViewer x:Name="PlotScroll" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled"

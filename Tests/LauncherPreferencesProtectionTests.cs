@@ -25,6 +25,21 @@ public sealed class LauncherPreferencesProtectionTests
     }
 
     [TestMethod]
+    [DataRow("Emerald")]
+    [DataRow("Sakura")]
+    [DataRow("Amber")]
+    public async Task NewBannerStylesSurviveReload(string style)
+    {
+        var store = new LauncherPreferencesStore();
+        var preferences = await store.LoadAsync();
+        preferences.HomeBannerStyle = style;
+        await store.SaveAsync(preferences);
+        var reopened = new LauncherPreferencesStore();
+        Assert.AreEqual(style, (await reopened.LoadAsync()).HomeBannerStyle);
+        Assert.IsTrue(reopened.CanSave);
+    }
+
+    [TestMethod]
     [DataRow("{\"future\":42}")]
     [DataRow("{\"theme\":\"Future\"}")]
     [DataRow("{\"homeBannerStyle\":\"Future\"}")]
