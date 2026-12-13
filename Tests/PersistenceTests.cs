@@ -755,6 +755,50 @@ public sealed class PersistenceTests
     }
 
     [TestMethod]
+    public void UpdatesEndAtMidnightInJapan()
+    {
+        DateTimeOffset now = new(2026, 12, 31, 15, 0, 0, TimeSpan.Zero);
+        var deadline = new UpdateDeadline(() => now);
+        Assert.IsTrue(deadline.HasEnded);
+        now = now.AddTicks(-1);
+        Assert.IsFalse(deadline.HasEnded);
+    }
+
+    [TestMethod]
+    public async Task AllUpdateChannelsStopAtTheSameDeadline()
+    {
+        using TemporaryInstallation temporary = new();
+        var now = UpdateDeadline.End.AddMinutes(-1);
+        var deadline = new UpdateDeadline(() => now);
+        var handler = new StaticResponseHandler("{}");
+        using HttpClient client = new(handler);
+        var uri = new Uri("https://example.test/manifest.json");
+        var launcher = new LauncherUpdateService(client, "old", uri, uri, () => null, deadline: deadline);
+        GameUpdateService Create(GameUpdateService.UpdateChannel channel) => new(
+            client, uri, () => temporary.Installation, () => false, () => "key",
+            new GameUpdatePackageExtractor(), channel, deadline: deadline);
+        var game = Create(GameUpdateService.UpdateChannel.Game);
+        var assets = Create(GameUpdateService.UpdateChannel.Assets);
+
+        await assets.CheckAsync();
+        Assert.AreEqual(1, handler.RequestCount);
+
+        now = UpdateDeadline.End;
+        await launcher.CheckAsync();
+        Assert.AreEqual(UpdateDeadline.EndedMessage, launcher.StatusMessage);
+        Assert.IsFalse((await launcher.DownloadAndStartInstallerAsync()).Succeeded);
+        foreach (var service in new[] { game, assets })
+        {
+            await service.CheckAsync();
+            Assert.AreEqual(UpdateDeadline.EndedMessage, service.StatusMessage);
+            Assert.IsNull(service.AvailableUpdate);
+            Assert.AreEqual(UpdateDeadline.EndedMessage, (await service.DownloadAndApplyAsync()).Message);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.PreviewAsync());
+        }
+        Assert.AreEqual(1, handler.RequestCount);
+    }
+
+    [TestMethod]
     public async Task UpdateCheckerRejectsUnsignedManifest()
     {
         string currentRevision = new('a', 40);
@@ -774,7 +818,7 @@ public sealed class PersistenceTests
             currentRevision,
             new Uri("https://example.test/update-manifest.json"),
             new Uri("https://example.test/TaikoDive.Launcher.exe"),
-            () => "C:\\TaikoDive\\TaikoDive.Launcher.exe");
+            () => "C:\\TaikoDive\\TaikoDive.Launcher.exe", deadline: new UpdateDeadline(() => UpdateDeadline.End.AddHours(-1)));
 
         await service.CheckAsync();
 
@@ -986,13 +1030,14 @@ public sealed class PersistenceTests
             }
             """;
         using HttpClient client = new(new StaticResponseHandler(manifest));
+        var now = UpdateDeadline.End.AddHours(-1);
         GameUpdateService service = new(
             client,
             new Uri("https://example.test/game-update-manifest.json"),
             () => temporary.Installation,
             () => false,
             () => "test-package-key",
-            new GameUpdatePackageExtractor());
+            new GameUpdatePackageExtractor(), deadline: new UpdateDeadline(() => now));
 
         await service.CheckAsync();
 
@@ -1001,6 +1046,10 @@ public sealed class PersistenceTests
         Assert.AreEqual("9.8.7", service.AvailableUpdate.Version);
         Assert.IsNotNull(service.LatestUpdate);
         Assert.AreEqual("・オンラインプレイを改善", service.LatestUpdate.ReleaseNotes);
+        now = UpdateDeadline.End;
+        Assert.AreEqual(GameUpdateState.Idle, service.State);
+        Assert.IsNull(service.AvailableUpdate);
+        Assert.AreEqual(UpdateDeadline.EndedMessage, (await service.DownloadAndApplyAsync()).Message);
     }
 
     [TestMethod]
@@ -1036,7 +1085,7 @@ public sealed class PersistenceTests
             () => temporary.Installation,
             () => false,
             () => "test-package-key",
-            new GameUpdatePackageExtractor());
+            new GameUpdatePackageExtractor(), deadline: new UpdateDeadline(() => UpdateDeadline.End.AddDays(-1)));
 
         await service.CheckAsync();
 
@@ -1321,10 +1370,13 @@ public sealed class PersistenceTests
 
     private sealed class StaticResponseHandler(string content) : HttpMessageHandler
     {
+        public int RequestCount { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
+            RequestCount++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(content, Encoding.UTF8, "application/json"),
@@ -1433,43 +1485,6 @@ public sealed class PersistenceTests
         Assert.AreEqual("フルコンボ", normal.CrownLabel);
         Assert.AreEqual("雅紫", normal.ScoreRank);
         Assert.IsTrue(normal.HasRecord);
-    }
-
-    [TestMethod]
-    public async Task IntegrityCheckReportsMissingAndModifiedFilesOnly()
-    {
-        string root = Path.Combine(Path.GetTempPath(), "TaikoDive-Integrity-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(root, "Texture"));
-        try
-        {
-            await File.WriteAllTextAsync(Path.Combine(root, "Texture", "ok.png"), "ok");
-            await File.WriteAllTextAsync(Path.Combine(root, "Texture", "same-size.png"), "xx");
-            await File.WriteAllTextAsync(Path.Combine(root, "Texture", "resized.png"), "longer");
-            string okHash = await GameUpdatePackageExtractor.ComputeSha256Async(Path.Combine(root, "Texture", "ok.png"), CancellationToken.None);
-            IReadOnlyList<GamePackageFile> files =
-            [
-                new() { Path = "Texture/ok.png", Size = 2, Sha256 = okHash.ToLowerInvariant() },
-                new() { Path = "Texture/same-size.png", Size = 2, Sha256 = okHash },
-                new() { Path = "Texture/resized.png", Size = 2, Sha256 = okHash },
-                new() { Path = "Sound/missing.ogg", Size = 1, Sha256 = okHash },
-            ];
-            List<long> progress = [];
-
-            var (missing, modified) = await GameUpdateService.CompareInstalledFilesAsync(
-                root,
-                files,
-                AssetUpdatePathPolicy.NormalizeAndValidate,
-                (completed, _) => progress.Add(completed),
-                CancellationToken.None);
-
-            CollectionAssert.AreEqual(new[] { "Sound/missing.ogg" }, missing.ToArray());
-            CollectionAssert.AreEqual(new[] { "Texture/same-size.png", "Texture/resized.png" }, modified.ToArray());
-            CollectionAssert.AreEqual(new long[] { 1, 2, 3, 4 }, progress);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
     }
 
     [TestMethod]

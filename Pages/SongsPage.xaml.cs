@@ -24,10 +24,10 @@ public sealed partial class SongsPage : Page
         _orderMode = e.Parameter is "order";
         _folderMode = e.Parameter is "folder";
         PageHeading.Text = _orderMode ? "曲順の変更" : _folderMode ? "Songsフォルダー設定" : "楽曲";
+        PageDescription.Visibility = _orderMode || _folderMode ? Visibility.Visible : Visibility.Collapsed;
         PageDescription.Text = _orderMode
             ? "ジャンルを選び、ドラッグまたは上下のボタンで曲順を変更します。変更は自動保存されます。"
-            : _folderMode ? "楽曲の保存場所を選択・変更できます。"
-            : "ZIPから楽曲を追加できます。曲順や保存場所は専用画面で変更します。";
+            : "楽曲の保存場所を選択・変更できます。";
         NavigationCommands.Visibility = _orderMode || _folderMode ? Visibility.Collapsed : Visibility.Visible;
         BackToSongsCommandBar.Visibility = _orderMode || _folderMode ? Visibility.Visible : Visibility.Collapsed;
         PathSurface.Visibility = _folderMode ? Visibility.Visible : Visibility.Collapsed;

@@ -20,6 +20,7 @@ public sealed partial class GameUpdateService
     private readonly Func<string?> _packageKeyProvider;
     private readonly GameUpdatePackageExtractor _extractor;
     private readonly UpdateChannel _channel;
+    private readonly UpdateDeadline _deadline;
     private readonly string? _storageRoot;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
     private static readonly SemaphoreSlim ApplyLock = new(1, 1);
@@ -59,7 +60,8 @@ public sealed partial class GameUpdateService
         Func<string?> packageKeyProvider,
         GameUpdatePackageExtractor extractor,
         UpdateChannel? channel = null,
-        string? storageRoot = null)
+        string? storageRoot = null,
+        UpdateDeadline? deadline = null)
     {
         _storageRoot = storageRoot;
         _httpClient = httpClient;
@@ -69,6 +71,7 @@ public sealed partial class GameUpdateService
         _packageKeyProvider = packageKeyProvider;
         _extractor = extractor;
         _channel = channel ?? UpdateChannel.Game with { ManifestUri = manifestUri };
+        _deadline = deadline ?? UpdateDeadline.Default;
         _statusMessage = $"公開チャンネルから{_channel.DisplayName}の更新を確認できます。";
     }
 
@@ -76,17 +79,17 @@ public sealed partial class GameUpdateService
 
     public GameUpdateState State
     {
-        get { lock (_stateLock) { return _state; } }
+        get { lock (_stateLock) { return _deadline.HasEnded ? GameUpdateState.Idle : _state; } }
     }
 
     public string StatusMessage
     {
-        get { lock (_stateLock) { return _statusMessage; } }
+        get { lock (_stateLock) { return _deadline.HasEnded ? UpdateDeadline.EndedMessage : _statusMessage; } }
     }
 
     public GameUpdateManifest? AvailableUpdate
     {
-        get { lock (_stateLock) { return _availableUpdate; } }
+        get { lock (_stateLock) { return _deadline.HasEnded ? null : _availableUpdate; } }
     }
 
     public GameUpdateManifest? LatestUpdate
@@ -103,6 +106,9 @@ public sealed partial class GameUpdateService
 
     public async Task CheckAsync(CancellationToken cancellationToken = default)
     {
+        if (_deadline.HasEnded) return;
+        using var limit = _deadline.Limit(cancellationToken);
+        cancellationToken = limit?.Token ?? cancellationToken;
         if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             return;
@@ -160,116 +166,11 @@ public sealed partial class GameUpdateService
         return manifest!;
     }
 
-    public async Task<GameIntegrityReport> VerifyIntegrityAsync(
-        Action<long, long>? progress = null,
-        CancellationToken cancellationToken = default)
+    public async Task<OperationResult> DownloadAndApplyAsync(CancellationToken cancellationToken = default)
     {
-        if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
-        {
-            throw new InvalidOperationException($"{_channel.DisplayName}の別の処理が進行中です。");
-        }
-
-        string? operationDirectory = null;
-        try
-        {
-            TaikoDiveInstallation? installation = _installationProvider();
-            if (installation is null || !installation.IsValid)
-            {
-                throw new InvalidOperationException("TaikoDive.exeが見つかりません。");
-            }
-
-            IReadOnlyList<GamePackageFile> files;
-            string source;
-            InstalledGameUpdate? installed = LoadInstalledUpdate();
-            if (installed?.Files is { Count: > 0 } savedFiles && IsStateForInstallation(installed, installation))
-            {
-                files = savedFiles;
-                source = $"適用済みv{installed.Version}の一覧";
-            }
-            else
-            {
-                // 一覧を保存していなかった版で適用した環境では、最新パッケージを取得して比較する。
-                string? packageKey = _packageKeyProvider();
-                if (string.IsNullOrWhiteSpace(packageKey))
-                {
-                    throw new InvalidOperationException("このランチャーには更新用キーが設定されていません。");
-                }
-
-                GameUpdateManifest update = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
-                operationDirectory = Path.Combine(GetUpdatesRoot(), "staging", Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(operationDirectory);
-                string packagePath = CachedPackagePath(update);
-                await DownloadAndVerifyAsync(packagePath, update, cancellationToken, progress).ConfigureAwait(false);
-                GamePackageManifest package = await _extractor.ExtractAndVerifyAsync(
-                    packagePath,
-                    Path.Combine(operationDirectory, "extracted"),
-                    update,
-                    packageKey,
-                    cancellationToken).ConfigureAwait(false);
-                files = package.Files;
-                source = $"最新版v{update.Version}のパッケージ";
-            }
-
-            (IReadOnlyList<string> missing, IReadOnlyList<string> modified) = await CompareInstalledFilesAsync(
-                installation.BuildDirectory,
-                files,
-                _channel.NormalizePath,
-                progress,
-                cancellationToken).ConfigureAwait(false);
-            return new GameIntegrityReport(_channel.DisplayName, source, files.Count, missing, modified);
-        }
-        finally
-        {
-            if (operationDirectory is not null)
-            {
-                TryDeleteDirectory(operationDirectory);
-            }
-            _operationLock.Release();
-        }
-    }
-
-    internal static async Task<(IReadOnlyList<string> Missing, IReadOnlyList<string> Modified)> CompareInstalledFilesAsync(
-        string targetDirectory,
-        IReadOnlyList<GamePackageFile> files,
-        Func<string, string> normalizePath,
-        Action<long, long>? progress,
-        CancellationToken cancellationToken)
-    {
-        List<string> missing = [];
-        List<string> modified = [];
-        for (int index = 0; index < files.Count; index++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string relativePath = normalizePath(files[index].Path);
-            FileInfo target = new(GameUpdatePackageExtractor.ResolveContainedPath(targetDirectory, relativePath));
-            if (!target.Exists)
-            {
-                missing.Add(relativePath);
-            }
-            // サイズが違えば内容も違うので、重いハッシュ計算を省く。
-            else if (target.Length != files[index].Size
-                || !string.Equals(
-                    await GameUpdatePackageExtractor.ComputeSha256Async(target.FullName, cancellationToken).ConfigureAwait(false),
-                    files[index].Sha256,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                modified.Add(relativePath);
-            }
-            progress?.Invoke(index + 1, files.Count);
-        }
-
-        return (missing, modified);
-    }
-
-    public Task<OperationResult> DownloadAndApplyAsync(CancellationToken cancellationToken = default)
-        => ApplyAsync(reinstall: false, cancellationToken);
-
-    // 整合性チェックで欠損・破損が見つかったとき、最新版を通常の更新と同じ手順で適用し直して修復する。
-    public Task<OperationResult> ReinstallLatestAsync(CancellationToken cancellationToken = default)
-        => ApplyAsync(reinstall: true, cancellationToken);
-
-    private async Task<OperationResult> ApplyAsync(bool reinstall, CancellationToken cancellationToken)
-    {
+        if (_deadline.HasEnded) return OperationResult.Failure(UpdateDeadline.EndedMessage);
+        using var limit = _deadline.Limit(cancellationToken);
+        cancellationToken = limit?.Token ?? cancellationToken;
         if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             return OperationResult.Failure("別のアップデート処理が進行中です。");
@@ -279,9 +180,7 @@ public sealed partial class GameUpdateService
         bool applyLockTaken = false;
         try
         {
-            GameUpdateManifest? update = reinstall
-                ? await FetchManifestAsync(cancellationToken).ConfigureAwait(false)
-                : AvailableUpdate;
+            GameUpdateManifest? update = AvailableUpdate;
             TaikoDiveInstallation? installation = _installationProvider();
             if (update is null)
             {
@@ -305,6 +204,7 @@ public sealed partial class GameUpdateService
 
             await ApplyLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             applyLockTaken = true;
+            _deadline.EnsureActive();
             operationDirectory = Path.Combine(GetUpdatesRoot(), "staging", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(operationDirectory);
             string packagePath = CachedPackagePath(update);
@@ -328,6 +228,7 @@ public sealed partial class GameUpdateService
             UpdatePreview preview = await BuildPreviewAsync(installation, update, package, cancellationToken).ConfigureAwait(false);
             if (new DriveInfo(Path.GetPathRoot(installation.BuildDirectory)!).AvailableFreeSpace < preview.RequiredBytes)
                 throw new IOException("更新・バックアップ用の空き容量が不足しています。");
+            _deadline.EnsureActive();
             SetState(GameUpdateState.Applying, "検証済みファイルを適用しています…", update, 0);
             string backupDirectory = CreateBackupDirectory(update);
             var history = await ReadHistoryAsync().ConfigureAwait(false);
@@ -347,6 +248,7 @@ public sealed partial class GameUpdateService
                 cancellationToken).ConfigureAwait(false);
             try
             {
+                _deadline.EnsureActive();
                 await ApplyWithRollbackAsync(
                     Path.Combine(extractionDirectory, "files"),
                     installation.BuildDirectory,
@@ -358,7 +260,8 @@ public sealed partial class GameUpdateService
                     _channel.MirroredDirectories,
                     async () =>
                     {
-                        await SaveInstalledUpdateAsync(installation, update, package.Files, cancellationToken).ConfigureAwait(false);
+                        _deadline.EnsureActive();
+                        await SaveInstalledUpdateAsync(installation, update, cancellationToken).ConfigureAwait(false);
                         history.Entries.Add(historyEntry);
                         await WriteHistoryAsync(history).ConfigureAwait(false);
                     }).ConfigureAwait(false);
@@ -741,7 +644,6 @@ public sealed partial class GameUpdateService
     private async Task SaveInstalledUpdateAsync(
         TaikoDiveInstallation installation,
         GameUpdateManifest update,
-        IReadOnlyList<GamePackageFile> files,
         CancellationToken cancellationToken)
     {
         string path = GetInstalledStatePath();
@@ -753,12 +655,6 @@ public sealed partial class GameUpdateService
             Version = update.Version,
             Revision = update.Revision,
             InstalledAt = DateTimeOffset.UtcNow,
-            Files = files.Select(file => new GamePackageFile
-            {
-                Path = _channel.NormalizePath(file.Path),
-                Sha256 = file.Sha256,
-                Size = file.Size,
-            }).ToList(),
         };
         await using (FileStream stream = new(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
         {

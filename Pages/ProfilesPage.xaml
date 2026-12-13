@@ -13,10 +13,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Spacing="6">
-            <TextBlock Text="プロフィール" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock Text="ユーザーを選び、保存済みの見た目を確認できます。" Style="{StaticResource PageSubtitleStyle}" />
-        </StackPanel>
+        <TextBlock Text="プロフィール" Style="{StaticResource PageTitleStyle}" />
 
         <InfoBar x:Name="StatusBar" Grid.Row="1" IsClosable="True" IsOpen="False" />
 

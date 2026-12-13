@@ -51,11 +51,12 @@ public sealed partial class LauncherSettingsPage
         RevertPreferencesButton.IsEnabled = !PreferencesBusy;
         RetryPreferencesButton.Visibility = RevertPreferencesButton.Visibility = context.HasUnsavedPreferenceEdits ? Visibility.Visible : Visibility.Collapsed;
         PreferencesProtectionBar.IsOpen = !context.CanSavePreferences || _preferencesBusy;
+        PreferenceRecoveryPanel.Visibility = PreferencesProtectionBar.IsOpen || context.HasUnsavedPreferenceEdits
+            || context.PreferencesBackupPath is not null ? Visibility.Visible : Visibility.Collapsed;
         PreferencesProtectionBar.Message = _preferencesBusy ? "設定を処理しています" : context.PreferencesProtectionReason;
         PreferencesHelpText.Text = "設定ファイルを手動で編集する場合は、ランチャーをすべて終了してから行ってください。" +
             (!context.CanSavePreferences ? " 表示は一時的な値です。対応するバージョンで開いてください。" : "") +
             (context.PreferencesBackupPath is string backup ? $" 退避先: {backup}" : "");
-        UpdatePreferencesSummary();
     }
 
     private async Task SavePreferenceEditsAsync()

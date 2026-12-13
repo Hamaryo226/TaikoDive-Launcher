@@ -31,6 +31,8 @@ public sealed partial class LauncherUpdateService
     private LauncherUpdateManifest? _latestUpdate;
     private double? _progressPercentage;
 
+    private readonly UpdateDeadline _deadline;
+
     public LauncherUpdateService()
         : this(
             CreateHttpClient(),
@@ -49,8 +51,10 @@ public sealed partial class LauncherUpdateService
         Uri executableUri,
         Func<string?> processPathProvider,
         Func<bool>? isGameRunning = null,
-        string? publisherPublicKey = null)
+        string? publisherPublicKey = null,
+        UpdateDeadline? deadline = null)
     {
+        _deadline = deadline ?? UpdateDeadline.Default;
         _httpClient = httpClient;
         _currentRevision = currentRevision;
         _manifestUri = manifestUri;
@@ -70,7 +74,7 @@ public sealed partial class LauncherUpdateService
         {
             lock (_stateLock)
             {
-                return _state;
+                return _deadline.HasEnded ? LauncherUpdateState.Idle : _state;
             }
         }
     }
@@ -81,7 +85,7 @@ public sealed partial class LauncherUpdateService
         {
             lock (_stateLock)
             {
-                return _statusMessage;
+                return _deadline.HasEnded ? UpdateDeadline.EndedMessage : _statusMessage;
             }
         }
     }
@@ -92,7 +96,7 @@ public sealed partial class LauncherUpdateService
         {
             lock (_stateLock)
             {
-                return CopyManifest(_availableUpdate);
+                return _deadline.HasEnded ? null : CopyManifest(_availableUpdate);
             }
         }
     }
@@ -123,6 +127,9 @@ public sealed partial class LauncherUpdateService
 
     public async Task CheckAsync(CancellationToken cancellationToken = default)
     {
+        if (_deadline.HasEnded) return;
+        using var limit = _deadline.Limit(cancellationToken);
+        cancellationToken = limit?.Token ?? cancellationToken;
         if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             return;
@@ -181,6 +188,9 @@ public sealed partial class LauncherUpdateService
 
     public async Task<OperationResult> DownloadAndStartInstallerAsync(CancellationToken cancellationToken = default)
     {
+        if (_deadline.HasEnded) return OperationResult.Failure(UpdateDeadline.EndedMessage);
+        using var limit = _deadline.Limit(cancellationToken);
+        cancellationToken = limit?.Token ?? cancellationToken;
         if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             return OperationResult.Failure("別のアップデート処理が進行中です。");
@@ -241,6 +251,7 @@ public sealed partial class LauncherUpdateService
                 installer.ArgumentList.Add(settingsSnapshot.BackupPath);
             }
 
+            _deadline.EnsureActive();
             if (Process.Start(installer) is null)
             {
                 throw new InvalidOperationException("アップデーターを起動できませんでした。");
@@ -326,6 +337,9 @@ public sealed partial class LauncherUpdateService
 
         try
         {
+            // 復帰用バックアップも同じコマンドで起動する。配信された更新のみ停止する。
+            bool rollback = IsRollbackExecutable(sourcePath);
+            if (!rollback && UpdateDeadline.Default.HasEnded) return false;
             string sourceHash = await ComputeSha256Async(sourcePath, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(sourceHash, command.Sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -335,9 +349,18 @@ public sealed partial class LauncherUpdateService
             await WaitForProcessExitAsync(command.ParentProcessId, cancellationToken).ConfigureAwait(false);
             try
             {
+                if (!rollback) UpdateDeadline.Default.EnsureActive();
                 string replacementPath = command.TargetPath + ".update.pending";
                 File.Copy(sourcePath, replacementPath, overwrite: true);
-                File.Move(replacementPath, command.TargetPath, overwrite: true);
+                try
+                {
+                    if (!rollback) UpdateDeadline.Default.EnsureActive();
+                    File.Move(replacementPath, command.TargetPath, overwrite: true);
+                }
+                finally
+                {
+                    TryDelete(replacementPath);
+                }
             }
             finally
             {

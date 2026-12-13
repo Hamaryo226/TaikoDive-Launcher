@@ -21,6 +21,7 @@ public sealed partial class LauncherSettingsPage
             var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "更新内容を確認", Content = panel,
                 PrimaryButtonText = "適用", CloseButtonText = "キャンセル", DefaultButton = ContentDialogButton.Close };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            UpdateDeadline.Default.EnsureActive();
             if (service.AvailableUpdate?.Revision != preview.Revision) throw new InvalidOperationException("更新内容が変わりました。もう一度確認してください。");
             OperationResult result = await service.DownloadAndApplyAsync();
             ShowStatus(result.Succeeded ? InfoBarSeverity.Success : InfoBarSeverity.Error, result.Message);

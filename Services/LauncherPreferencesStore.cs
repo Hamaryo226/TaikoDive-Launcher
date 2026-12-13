@@ -42,7 +42,7 @@ public sealed class LauncherPreferencesStore
             if (document.RootElement.TryGetProperty("windowPlacement", out var placement) && placement.ValueKind != System.Text.Json.JsonValueKind.Null)
                 ValidateObject(placement, ["x", "y", "width", "height", "isMaximized"]);
             var preferences = System.Text.Json.JsonSerializer.Deserialize(json, LauncherJsonContext.Default.LauncherPreferences)!;
-            if (preferences.Theme is not ("Dark" or "Light") || preferences.HomeBannerStyle is not ("Ocean" or "Violet" or "Sunset"))
+            if (preferences.Theme is not ("Dark" or "Light") || !HomeBanner.Styles.Any(style => style.Value == preferences.HomeBannerStyle))
                 throw new NotSupportedException();
             return preferences;
         }

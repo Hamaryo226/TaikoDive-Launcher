@@ -1,3 +1,5 @@
+param([string[]]$Styles = @('Ocean', 'Violet', 'Sunset', 'Emerald', 'Sakura', 'Amber'))
+
 Add-Type -AssemblyName System.Drawing.Common
 
 $source = @'
@@ -40,7 +42,28 @@ public static class HeroGradientGenerator
                 double blue = Math.Min(1.0, lower * 0.51 + upper * 0.68 + middle * 0.62);
                 double grain = (Hash(x, y) - 0.5) * 9.0;
                 int offset = y * data.Stride + x * 3;
-                if (palette == "Violet")
+                if (palette == "Emerald")
+                {
+                    double mist = Glow(u, v, 0.75 - phase * 0.10, 0.38 + 0.22 * Math.Sin(u * 8 + phase), 0.52, 0.38);
+                    pixels[offset] = Channel(29 + 89 * blue + 53 * mist + grain);
+                    pixels[offset + 1] = Channel(22 + 118 * cyan + 105 * mist + grain);
+                    pixels[offset + 2] = Channel(3 + 24 * cyan + 61 * mist + grain);
+                }
+                else if (palette == "Sakura")
+                {
+                    double bloom = Glow(u, v, 0.82, 0.74 - phase * 0.22, 0.41, 0.60);
+                    pixels[offset] = Channel(44 + 90 * blue + 107 * bloom + grain);
+                    pixels[offset + 1] = Channel(10 + 63 * cyan + 62 * bloom + grain);
+                    pixels[offset + 2] = Channel(38 + 144 * cyan + 166 * bloom + grain);
+                }
+                else if (palette == "Amber")
+                {
+                    double light = Glow(u, v, 0.79 + phase * 0.06, 1.22 - u, 0.55, 0.29);
+                    pixels[offset] = Channel(9 + 19 * blue + 38 * light + grain);
+                    pixels[offset + 1] = Channel(16 + 92 * cyan + 139 * light + grain);
+                    pixels[offset + 2] = Channel(33 + 130 * blue + 172 * light + grain);
+                }
+                else if (palette == "Violet")
                 {
                     pixels[offset] = Channel(38 + 115 * blue + 89 * cyan + grain);
                     pixels[offset + 1] = Channel(11 + 46 * blue + 48 * cyan + grain);
@@ -89,12 +112,13 @@ public static class HeroGradientGenerator
 '@
 
 Add-Type -TypeDefinition $source -ReferencedAssemblies @(
-    [System.Drawing.Bitmap].Assembly.Location,
+    [System.Drawing.Bitmap].Assembly.Location
     [System.Drawing.Size].Assembly.Location
+    Get-ChildItem -Path $PSHOME -Filter 'System.Private.Windows.*.dll' | Select-Object -ExpandProperty FullName
 )
 
 $assets = Join-Path $PSScriptRoot '..\..\Assets'
-foreach ($style in @('Ocean', 'Violet', 'Sunset')) {
+foreach ($style in $Styles) {
     $name = if ($style -eq 'Ocean') { 'HeroGradient' } else { "HeroGradient$style" }
     [HeroGradientGenerator]::Save((Join-Path $assets "$($name)A.jpg"), 0.0, $style)
     [HeroGradientGenerator]::Save((Join-Path $assets "$($name)B.jpg"), 1.0, $style)
